@@ -34,11 +34,10 @@ def _find_annotation_spec_name_from_specs(specs: list[dict[str, Any]]) -> str | 
     return None
 
 
-def _delete_files(file_paths: list[str]) -> None:
-    """Best-effort deletion of a list of file paths."""
-    for path_str in file_paths:
+def _delete_files(file_paths: list[Any]) -> None:
+    """Best-effort deletion of local or remote storage file paths."""
+    for p in file_paths:
         try:
-            p = Path(path_str)
             if p.exists() and p.is_file():
                 p.unlink()
         except Exception:
@@ -177,7 +176,7 @@ class PreSplitCocoAnnotationsStep(BaseStep[UploadContext]):
             if 'licenses' in coco_data:
                 shared['licenses'] = coco_data['licenses']
 
-            created_files: list[str] = []
+            created_files: list[Any] = []
             coco_metadata: dict[str, dict[str, Any]] = {}
             coco_path_resolved = coco_path.resolve()
 
@@ -204,7 +203,7 @@ class PreSplitCocoAnnotationsStep(BaseStep[UploadContext]):
                     json.dumps(per_image_json, ensure_ascii=False, indent=2),
                     encoding='utf-8',
                 )
-                created_files.append(str(output_path))
+                created_files.append(output_path)
 
                 coco_metadata[image_filename] = {
                     'coco_image_id': image_id,
@@ -367,15 +366,12 @@ class EnrichCocoMetadataStep(BaseStep[UploadContext]):
             source_coco_path_str = context.params.get(
                 PreSplitCocoAnnotationsStep.PARAM_SOURCE_COCO_PATH
             )
-            source_coco_resolved = (
-                Path(source_coco_path_str).resolve() if source_coco_path_str else None
-            )
 
             enriched_count = 0
             kept_files: list[dict[str, Any]] = []
 
             for file_group in context.organized_files:
-                if self._is_source_coco_group(file_group, source_coco_resolved):
+                if self._is_source_coco_group(file_group, source_coco_path_str):
                     # Drop the centralized source COCO JSON so it isn't uploaded
                     # as a separate data unit.
                     continue
@@ -419,9 +415,9 @@ class EnrichCocoMetadataStep(BaseStep[UploadContext]):
     def _is_source_coco_group(
         self,
         file_group: dict[str, Any],
-        source_coco_resolved: Path | None,
+        source_coco_path_str: str | None,
     ) -> bool:
-        if source_coco_resolved is None:
+        if not source_coco_path_str:
             return False
         files_dict = file_group.get('files', {})
         for file_path in files_dict.values():
@@ -429,14 +425,18 @@ class EnrichCocoMetadataStep(BaseStep[UploadContext]):
                 file_path = file_path[0] if file_path else None
             if file_path is None:
                 continue
+            if not isinstance(file_path, os.PathLike):
+                if str(file_path) == source_coco_path_str:
+                    return True
+                continue
             try:
-                if Path(file_path).resolve() == source_coco_resolved:
+                if Path(file_path).resolve() == Path(source_coco_path_str).resolve():
                     return True
             except Exception:
                 continue
         return False
 
-    def _get_primary_image_path(self, file_group: dict[str, Any]) -> Path | None:
+    def _get_primary_image_path(self, file_group: dict[str, Any]) -> Any:
         files_dict = file_group.get('files', {})
         # Prefer non-data_meta_1 file (image)
         for spec_name, file_path in files_dict.items():
@@ -445,13 +445,13 @@ class EnrichCocoMetadataStep(BaseStep[UploadContext]):
             if isinstance(file_path, list):
                 file_path = file_path[0] if file_path else None
             if file_path is not None:
-                return Path(file_path) if not isinstance(file_path, Path) else file_path
+                return file_path
         # Fallback: first file regardless of spec
         for file_path in files_dict.values():
             if isinstance(file_path, list):
                 file_path = file_path[0] if file_path else None
             if file_path is not None:
-                return Path(file_path) if not isinstance(file_path, Path) else file_path
+                return file_path
         return None
 
 
