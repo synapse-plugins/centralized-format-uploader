@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [2.2.8] - 2026-12-02
+
+### Fixed
+- SMB 등 원격 스토리지를 소스로 쓰면 `enrich_coco_metadata` 가 `argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'SMBPath'` 로 실패하던 문제를 고친다 (SYN-8196). 원격 스토리지의 경로 객체(UPath)는 `os.PathLike` 가 아닌데 플러그인이 `Path(...)` 로 감쌌다. 이제 같은 입력이면 SMB 소스와 file_system 소스의 결과가 같다.
+  - 이미지 경로는 경로 객체 그대로 쓰고, 원본 COCO 그룹은 원격 경로면 경로 문자열로 비교한다. file_system 경로는 지금처럼 `resolve()` 로 비교한다.
+  - 분할로 만든 이미지별 JSON 을 경로 객체로 기억해 지운다. 종전에는 `Path('smb:///...')` 로 지우려다 아무것도 지우지 못해, 실패한 실행이 원본 `data_meta_1` 폴더에 JSON 을 남겼다.
+
 ## [2.2.7] - 2026-11-13
 
 ### Fixed
