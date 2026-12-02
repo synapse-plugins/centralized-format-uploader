@@ -44,27 +44,24 @@ def _delete_files(file_paths: list[Any]) -> None:
             pass
 
 
-def _get_data_meta_1_directory(context: UploadContext) -> Path | None:
-    """Get the data_meta_1 spec directory path for both single- and multi-path modes."""
+def _locate_data_meta_1_directory(context: UploadContext) -> tuple[Any, str | None]:
+    """Return (data_meta_1 directory, None), or (None, why it could not be located)."""
     if context.use_single_path:
-        if context.pathlib_cwd:
-            return context.pathlib_cwd / 'data_meta_1'
-        return None
+        if not context.pathlib_cwd:
+            return None, 'single-path mode has no path'
+        directory = context.pathlib_cwd / 'data_meta_1'
+    else:
+        asset_path = ((context.params.get('assets') or {}).get('data_meta_1') or {}).get('path')
+        if not asset_path:
+            return None, 'assets.data_meta_1.path is not set'
+        try:
+            directory = get_pathlib(context.storage, asset_path)
+        except Exception as e:
+            return None, f'cannot open assets.data_meta_1.path {asset_path!r}: {type(e).__name__}: {e}'
 
-    assets = context.params.get('assets', {})
-    if 'data_meta_1' not in assets:
-        return None
-    asset_path_str = assets['data_meta_1'].get('path', '')
-    if not asset_path_str:
-        return None
-    try:
-        storage_config = {
-            'provider': context.storage.provider,
-            'configuration': context.storage.configuration,
-        }
-        return get_pathlib(storage_config, asset_path_str)
-    except Exception:
-        return None
+    if not directory.exists():
+        return None, f'{directory} does not exist'
+    return directory, None
 
 
 def _is_valid_coco(data: Any) -> bool:
@@ -128,12 +125,9 @@ class PreSplitCocoAnnotationsStep(BaseStep[UploadContext]):
 
     def execute(self, context: UploadContext) -> StepResult:
         try:
-            data_meta_1_dir = _get_data_meta_1_directory(context)
-            if data_meta_1_dir is None or not data_meta_1_dir.exists():
-                context.log(
-                    'pre_split_skipped_no_directory',
-                    {'reason': 'data_meta_1 directory not found'},
-                )
+            data_meta_1_dir, reason = _locate_data_meta_1_directory(context)
+            if data_meta_1_dir is None:
+                context.log('pre_split_skipped_no_directory', {'reason': reason})
                 return StepResult(success=True, data={'split': False})
 
             json_files = sorted(data_meta_1_dir.glob('*.json'))

@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [2.2.9] - 2026-12-02
+
+### Fixed
+- 멀티 경로 모드(`use_single_path=false`, 사양별 `assets.<spec>.path`)에서 중앙 COCO JSON 을 이미지별 JSON 으로 나누지 않아, 이미지가 어노테이션 없이 올라가던 문제를 고친다 (SYN-8329). `data_meta_1` 이 필수인 데이터 컬렉션에서는 업로드가 실패했다.
+  - 원인은 `data_meta_1` 경로를 열 때 `context.storage.configuration` 을 읽은 것이다. SDK 가 `context.storage` 에 자격증명을 숨긴 `StorageSession` 을 두면서(SYN-7616) 이 속성이 없어졌다. 그 `AttributeError` 를 삼켜 `pre_split_skipped_no_directory` 로만 남았다.
+  - 이제 SDK 의 `organize_files` 와 같이 `get_pathlib(context.storage, path)` 로 연다. 경로를 열지 못하거나 디렉터리가 없으면 `pre_split_skipped_no_directory` 로그의 `reason` 에 경로와 이유를 남긴다.
+  - 단일 경로 모드와 원격 스토리지 소스(2.2.8) 동작은 그대로다.
+
 ## [2.2.8] - 2026-12-02
 
 ### Fixed
